@@ -52,7 +52,7 @@ module.exports = {
     },
     {
       resolve: require.resolve(
-        '../tools/client-plugins/gatsby-source-challenges'
+        '../../tools/client-plugins/gatsby-source-challenges'
       ),
       options: {
         name: 'challenges',
@@ -73,7 +73,7 @@ module.exports = {
     },
     {
       resolve: require.resolve(
-        '../tools/client-plugins/gatsby-remark-node-identity'
+        '../../tools/client-plugins/gatsby-remark-node-identity'
       ),
       options: {
         identity: 'blockIntroMarkdown',
@@ -88,7 +88,7 @@ module.exports = {
     },
     {
       resolve: require.resolve(
-        '../tools/client-plugins/gatsby-remark-node-identity'
+        '../../tools/client-plugins/gatsby-remark-node-identity'
       ),
       options: {
         identity: 'superBlockIntroMarkdown',
