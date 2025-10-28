@@ -2,7 +2,7 @@
   - curriculum/challenges/**/*
 
 'platform: learn':
-  - client/**/*
+  - apps/client/**/*
 
 'platform: api':
   - api/**/*
@@ -14,6 +14,6 @@
   - e2e/**/*
 
 'scope: i18n':
-  - client/i18n/**/*
+  - apps/client/i18n/**/*
   - config/crowdin/**/*
   - shared/config/i18n/**/*

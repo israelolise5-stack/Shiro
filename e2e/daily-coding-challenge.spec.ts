@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import {
   getTodayUsCentral,
   formatDate
-} from '../client/src/components/daily-coding-challenge/helpers';
+} from '../apps/client/src/components/daily-coding-challenge/helpers';
 
 const dateRouteRe = /.*\/daily-coding-challenge\/date\/.*/;
 const allRouteRe = /.*\/daily-coding-challenge\/all/;
