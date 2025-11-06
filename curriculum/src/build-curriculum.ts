@@ -336,9 +336,125 @@ export async function parseCurriculumStructure(filter?: Filter) {
   };
 }
 
-export async function buildCurriculum(lang: string, filters?: Filter) {
-  const contentDir = getContentDir(lang);
+// When in selective mode, we need to ensure that GraphQL is satisfied with basic query data,
+// so we build a minimal full-stack-developer challenge if it wasn't included above.
+async function ensureGraphQLSchema(
+  selectedSuperblockEnums: SuperBlocks[],
+  buildSuperblocks: string | undefined,
+  fullCurriculum: Record<string, unknown>,
+  builder: SuperblockCreator
+) {
+  if (
+    selectedSuperblockEnums.length > 0 &&
+    !buildSuperblocks?.includes('full-stack-developer') &&
+    !fullCurriculum[SuperBlocks.FullStackDeveloper]
+  ) {
+    log(
+      'Building minimal full-stack-developer challenge for GraphQL schema validation.'
+    );
 
+    const { fullSuperblockList: allSuperblocks } =
+      await parseCurriculumStructure();
+    const fsdSuperblock = allSuperblocks.find(
+      sb => sb.name === SuperBlocks.FullStackDeveloper
+    );
+
+    if (fsdSuperblock && fsdSuperblock.blocks.length > 0) {
+      const firstBlock = fsdSuperblock.blocks[0];
+      if (firstBlock) {
+        log(`Building minimal challenge from block: ${firstBlock.dashedName}`);
+        const blockResult = await builder.blockCreator.processBlock(
+          firstBlock,
+          {
+            superBlock: SuperBlocks.FullStackDeveloper,
+            order: 0
+          }
+        );
+        if (blockResult) {
+          fullCurriculum[SuperBlocks.FullStackDeveloper] = {
+            blocks: {
+              [firstBlock.dashedName]: blockResult
+            }
+          };
+        }
+      }
+    }
+  }
+}
+
+async function buildSelectiveCurriculum(
+  lang: string,
+  buildSuperblocks: string,
+  filters?: Filter
+) {
+  const superblockList = buildSuperblocks
+    .split(',')
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+
+  const availableSuperblocks = Object.keys(superBlockNames).join(', ');
+  const selectedSuperblockEnums: SuperBlocks[] = [];
+
+  for (const superblockName of superblockList) {
+    const enumValue =
+      superBlockNames[superblockName as keyof typeof superBlockNames];
+
+    if (!enumValue) {
+      throw new Error(
+        `Invalid BUILD_SUPERBLOCKS: "${superblockName}". Available superblocks are: ${availableSuperblocks}`
+      );
+    }
+
+    selectedSuperblockEnums.push(enumValue);
+  }
+
+  log(
+    `Selective build mode active: Building full content for ${selectedSuperblockEnums.length} superblock(s): "${superblockList.join('", "')}"`
+  );
+  log(`Other superblocks will be skipped entirely`);
+
+  const firstSuperblock = superblockList[0];
+  const selectiveFilter = { superBlock: firstSuperblock };
+  const combinedFilters = filters || selectiveFilter;
+
+  const builder = new SuperblockCreator(getBlockCreator(lang, true));
+
+  const { fullSuperblockList, certifications } =
+    await parseCurriculumStructure(combinedFilters);
+
+  const fullCurriculum: {
+    [key: string]: unknown;
+    certifications: { blocks: { [key: string]: unknown } };
+  } = {
+    certifications: { blocks: {} }
+  };
+
+  const liveSuperblocks = fullSuperblockList.filter(({ name }) => {
+    const superOrder = getSuperOrder(name);
+    return !isUndefined(superOrder);
+  });
+
+  for (const superblock of liveSuperblocks) {
+    if (!selectedSuperblockEnums.includes(superblock.name)) {
+      continue;
+    }
+
+    log(`Building full superblock: ${superblock.name}`);
+    const processedSuperblock = await builder.processSuperblock(superblock);
+    fullCurriculum[superblock.name] = processedSuperblock;
+  }
+
+  await ensureGraphQLSchema(
+    selectedSuperblockEnums,
+    buildSuperblocks,
+    fullCurriculum,
+    builder
+  );
+
+  return { fullCurriculum, certifications };
+}
+
+async function buildFullCurriculum(lang: string, filters?: Filter) {
   const builder = new SuperblockCreator(
     getBlockCreator(lang, !isEmpty(filters))
   );
@@ -357,7 +473,6 @@ export async function buildCurriculum(lang: string, filters?: Filter) {
     const superOrder = getSuperOrder(name);
     const upcomingSuperOrder = getSuperOrder(name, true);
 
-    // If a superblock is not in either order list it should not exist.
     if (isUndefined(superOrder) && isUndefined(upcomingSuperOrder)) {
       throw Error(`Invalid superBlock: ${name}`);
     }
@@ -365,9 +480,21 @@ export async function buildCurriculum(lang: string, filters?: Filter) {
   });
 
   for (const superblock of liveSuperblocks) {
-    fullCurriculum[superblock.name] =
-      await builder.processSuperblock(superblock);
+    log(`Building full superblock: ${superblock.name}`);
+    const processedSuperblock = await builder.processSuperblock(superblock);
+    fullCurriculum[superblock.name] = processedSuperblock;
   }
+
+  return { fullCurriculum, certifications };
+}
+
+export async function buildCurriculum(lang: string, filters?: Filter) {
+  const contentDir = getContentDir(lang);
+  const buildSuperblocks = process.env.BUILD_SUPERBLOCKS;
+
+  const { fullCurriculum, certifications } = buildSuperblocks
+    ? await buildSelectiveCurriculum(lang, buildSuperblocks, filters)
+    : await buildFullCurriculum(lang, filters);
 
   for (const cert of certifications) {
     const certPath = resolve(contentDir, 'certifications', `${cert}.yml`);
